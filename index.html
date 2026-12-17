@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Generador SQL - CODI</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 30px 16px;
+      font-family: Arial, sans-serif;
+      background: #f3f5f9;
+      color: #202938;
+    }
+    .container {
+      max-width: 1100px;
+      margin: auto;
+      background: white;
+      padding: 28px;
+      border-radius: 14px;
+      box-shadow: 0 5px 25px #18243a12;
+    }
+    h1 { margin: 0 0 8px; font-size: 25px; }
+    .subtitle { color: #687386; margin-bottom: 25px; }
+    .record {
+      border: 1px solid #dce2eb;
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 16px;
+      background: #fbfcfe;
+    }
+    .record-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .record-header strong { font-size: 16px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 15px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    input, select {
+      width: 100%;
+      padding: 11px;
+      border: 1px solid #cbd3df;
+      border-radius: 7px;
+      font-size: 14px;
+      background: white;
+    }
+    input:focus, select:focus {
+      outline: 2px solid #a9c7ff;
+      border-color: #3478e5;
+    }
+    input[readonly], input:disabled {
+      background: #eef2f7;
+      color: #526075;
+      cursor: not-allowed;
+      border-color: #d5dce6;
+    }
+    .hint { font-size: 11px; color: #778195; margin-top: 5px; }
+    button {
+      border: 0;
+      border-radius: 7px;
+      padding: 11px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .primary { background: #1769e0; color: white; }
+    .secondary { background: #e9eff8; color: #24446e; }
+    .danger { background: #ffebeb; color: #bd3030; padding: 8px 11px; }
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 20px 0;
+    }
+    .output {
+      margin-top: 25px;
+      border-top: 1px solid #e2e6ed;
+      padding-top: 20px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 230px;
+      padding: 15px;
+      border: 1px solid #cbd3df;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      resize: vertical;
+      background: #101827;
+      color: #d7e6ff;
+    }
+    .message { margin-top: 12px; font-size: 13px; }
+    .error { color: #c62828; }
+    .success { color: #16804a; }
+    @media (max-width: 650px) {
+      .container { padding: 18px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Generador de INSERT SQL</h1>
+    <p class="subtitle">
+      CODI · NT_CODI_CLIENT_CONFIGURATIONS
+    </p>
+
+    <div id="records"></div>
+
+    <div class="actions">
+      <button class="secondary" type="button" onclick="addRecord()">
+        + Agregar registro
+      </button>
+      <button class="primary" type="button" onclick="generateSQL()">
+        Generar SQL
+      </button>
+    </div>
+
+    <div class="output">
+      <div class="record-header">
+        <strong>SQL generado</strong>
+        <button class="secondary" type="button" onclick="copySQL()">
+          Copiar SQL
+        </button>
+      </div>
+      <textarea id="sqlOutput" readonly
+        placeholder="Aquí aparecerá el INSERT generado..."></textarea>
+      <div id="message" class="message"></div>
+    </div>
+  </main>
+
+<script>
+  const FIXED_API_KEY = "NO_SUBIR_SERA_MANUAL";
+  const recordsContainer = document.getElementById("records");
+  let recordCounter = 0;
+
+  function addRecord(data = {}) {
+    recordCounter++;
+
+    const id = recordCounter;
+    const div = document.createElement("section");
+    div.className = "record";
+    div.dataset.recordId = id;
+
+    div.innerHTML = `
+      <div class="record-header">
+        <strong>Registro #${id}</strong>
+        <button class="danger" type="button"
+          onclick="removeRecord(${id})">Eliminar</button>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>CODI ID Netpay *</label>
+          <input name="codi_id_netpay" type="text" inputmode="numeric"
+            maxlength="19" placeholder="Ej. 1630427"
+            value="${escapeAttribute(data.codi_id_netpay || "")}">
+        </div>
+
+        <div>
+          <label>Entity Type *</label>
+          <select name="entity_type">
+            ${options(["CLIENT","COMPANY","BRANCH","STORE","ZONE"],
+              data.entity_type || "STORE")}
+          </select>
+        </div>
+
+        <div>
+          <label>Entity ID *</label>
+          <input name="entity_id" type="text" inputmode="numeric"
+            maxlength="19" placeholder="Ej. 1630427"
+            value="${escapeAttribute(data.entity_id || "")}">
+        </div>
+
+        <div>
+          <label>RFC *</label>
+          <input name="rfc" type="text" maxlength="13"
+            placeholder="RFC (máximo 13 caracteres)"
+            value="${escapeAttribute(data.rfc || "")}">
+        </div>
+
+        <div>
+          <label>Bank Account / CLABE *</label>
+          <input name="bank_account" type="text" inputmode="numeric"
+            maxlength="18" placeholder="18 dígitos"
+            value="${escapeAttribute(data.bank_account || "")}">
+          <div class="hint">Debe contener exactamente 18 dígitos.</div>
+        </div>
+
+        <div>
+          <label>API Key *</label>
+          <input name="api_key" type="text" maxlength="128"
+            value="${escapeAttribute(FIXED_API_KEY)}"
+            readonly aria-readonly="true" tabindex="-1">
+          <div class="hint">Valor fijo bloqueado; reemplaza NO_SUBIR_SERA_MANUAL al aplicar el INSERT.</div>
+        </div>
+
+        <div>
+          <label>Status *</label>
+          <select name="status">
+            ${options(["ACTIVO","VENCIDO","BAJA"],
+              data.status || "ACTIVO")}
+          </select>
+        </div>
+      </div>
+    `;
+
+    const apiKeyInput = div.querySelector('[name="api_key"]');
+    apiKeyInput.addEventListener("keydown", e => e.preventDefault());
+    apiKeyInput.addEventListener("paste", e => e.preventDefault());
+    apiKeyInput.addEventListener("input", () => {
+      apiKeyInput.value = FIXED_API_KEY;
+    });
+
+    recordsContainer.appendChild(div);
+  }
+
+  function options(values, selected) {
+    return values.map(value =>
+      `<option value="${value}" ${value === selected ? "selected" : ""}>
+        ${value}
+      </option>`
+    ).join("");
+  }
+
+  function escapeAttribute(value) {
+    return String(value).replace(/[&"<>']/g, char => ({
+      "&": "&amp;",
+      '"': "&quot;",
+      "<": "&lt;",
+      ">": "&gt;",
+      "'": "&#39;"
+    })[char]);
+  }
+
+  function removeRecord(id) {
+    const record = document.querySelector(
+      `[data-record-id="${id}"]`
+    );
+    if (record) record.remove();
+  }
+
+  function sqlString(value) {
+    return "'" + value.replace(/'/g, "''") + "'";
+  }
+
+  function isBigInt(value) {
+    return /^\d+$/.test(value) &&
+      BigInt(value) <= 9223372036854775807n &&
+      BigInt(value) >= 0n;
+  }
+
+  function generateSQL() {
+    const records = [...document.querySelectorAll(".record")];
+    const message = document.getElementById("message");
+    const output = document.getElementById("sqlOutput");
+
+    message.textContent = "";
+    message.className = "message";
+    output.value = "";
+
+    if (records.length === 0) {
+      showError("Agrega al menos un registro.");
+      return;
+    }
+
+    const rows = [];
+    const ids = new Set();
+
+    for (let i = 0; i < records.length; i++) {
+      const record = records[i];
+
+      const get = name =>
+        record.querySelector(`[name="${name}"]`).value.trim();
+
+      const item = {
+        codi_id_netpay: get("codi_id_netpay"),
+        entity_type: get("entity_type"),
+        entity_id: get("entity_id"),
+        rfc: get("rfc"),
+        bank_account: get("bank_account"),
+        api_key: FIXED_API_KEY,
+        status: get("status")
+      };
+
+      const number = i + 1;
+
+      if (!isBigInt(item.codi_id_netpay)) {
+        showError(`Registro ${number}: CODI ID Netpay debe ser un BIGINT válido.`);
+        return;
+      }
+
+      if (!isBigInt(item.entity_id)) {
+        showError(`Registro ${number}: Entity ID debe ser un BIGINT válido.`);
+        return;
+      }
+
+      if (ids.has(item.codi_id_netpay)) {
+        showError(`Registro ${number}: CODI ID Netpay duplicado.`);
+        return;
+      }
+      ids.add(item.codi_id_netpay);
+
+      if (!item.rfc || item.rfc.length > 13) {
+        showError(`Registro ${number}: RFC es obligatorio y debe tener máximo 13 caracteres.`);
+        return;
+      }
+
+      if (!/^\d{18}$/.test(item.bank_account)) {
+        showError(`Registro ${number}: CLABE debe contener exactamente 18 dígitos.`);
+        return;
+      }
+
+      rows.push(`(
+  ${item.codi_id_netpay},
+  ${sqlString(item.entity_type)},
+  ${item.entity_id},
+  ${sqlString(item.rfc)},
+  ${sqlString(item.bank_account)},
+  ${sqlString(item.api_key)},
+  ${sqlString(item.status)}
+)`);
+    }
+
+    output.value =
+`INSERT INTO NT_CODI.NT_CODI_CLIENT_CONFIGURATIONS (
+    codi_id_netpay,
+    entity_type,
+    entity_id,
+    rfc,
+    bank_account,
+    api_key,
+    status
+) VALUES
+${rows.join(",\n")};`;
+
+    message.textContent =
+      `SQL generado correctamente: ${rows.length} registro(s).`;
+    message.className = "message success";
+  }
+
+  function showError(text) {
+    const message = document.getElementById("message");
+    message.textContent = text;
+    message.className = "message error";
+  }
+
+  async function copySQL() {
+    const output = document.getElementById("sqlOutput");
+    const message = document.getElementById("message");
+
+    if (!output.value) {
+      showError("Primero genera el SQL.");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(output.value);
+      message.textContent = "SQL copiado al portapapeles.";
+      message.className = "message success";
+    } catch {
+      output.select();
+      document.execCommand("copy");
+      message.textContent = "SQL copiado.";
+      message.className = "message success";
+    }
+  }
+
+  addRecord({
+    codi_id_netpay: "1630427",
+    entity_type: "STORE",
+    entity_id: "1630427",
+    rfc: "",
+    bank_account: "014580606264316107",
+    status: "ACTIVO"
+  });
+</script>
+</body>
+</html>
